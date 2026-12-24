@@ -54,6 +54,10 @@ let h='<p>📅 '+esc(m.date||'لم يحدد بعد')+' '+esc(m.time)+'</p>'+(m.n
 h+=full?'<p class="a">🔔 اكتمل العدد</p>':'<p>المتبقي '+(m.max-m.joined.length)+' من '+m.max+'</p>';
 h+=me.ban>0?'<p>أنت مستبعد لعدد مباريات: '+me.ban+'</p>':'<button class="p" data-a="join"'+(full&&!inn?' disabled':'')+'>'+(inn?'إلغاء تسجيلي':full?'التسجيل مغلق':'سجّلني')+'</button>';
 h+='<ol>'+m.joined.map(id=>'<li>'+esc(m.names[id])+(admin?' <label><input type="checkbox" data-abs="'+id+'"'+(absent.has(id)?' checked':'')+'> ما حضر</label>':'')+'</li>').join('')+'</ol>';
+const teams=[m.teamA||[],m.teamB||[]],all=teams.flat();
+if(all.length){h+=teams.map((t,n)=>'<h3>'+(n?'🔵 الفريق الثاني':'🔴 الفريق الأول')+'</h3><ul>'+t.map(i=>'<li>'+(m.joined.includes(i)?esc(m.names[i]):'<i>مكان فارغ</i>')+'</li>').join('')+'</ul>').join('');
+const rest=m.joined.filter(i=>!all.includes(i));if(rest.length)h+='<p>خارج التقسيم: '+rest.map(i=>esc(m.names[i])).join('، ')+'</p>'}
+if(admin){h+='<button class="p" data-a="split">🔀 تقسيم الفريقين عشوائياً</button>';if(all.length)h+='<button class="p" data-a="unsplit">↩️ إلغاء التقسيم</button>'}
 if(admin){h+='<h3>لوحة المسؤول</h3>'+[['date','اليوم والتاريخ'],['time','الوقت'],['note','ملاحظة'],['max','عدد اللاعبين']].map(([k,l])=>'<label>'+l+'<input id="f_'+k+'" value="'+esc(m[k])+'"></label>').join('')
 +'<button class="p" data-a="save">حفظ الإعدادات</button><button class="p" data-a="end">إنهاء المباراة</button><ul>'
 +players.map(p=>'<li>'+esc(p.name)+' | استبعاد: '+p.ban+(p.strikes?' <button data-a="pardon" data-id="'+p.id+'">إعفاء</button>':'')+' <button data-a="del" data-id="'+p.id+'">حذف</button></li>').join('')+'</ul>'}
@@ -77,6 +81,9 @@ if(a==='del'){const id=b.dataset.id;if(!confirm('حذف اللاعب نهائي�
 const w=writeBatch(db);w.delete(doc(db,'players',id));
 if(m.joined.includes(id)){const names={...m.names};delete names[id];w.update(ref,{joined:m.joined.filter(i=>i!==id),names})}
 absent.delete(id);return w.commit()}
+if(a==='unsplit')return updateDoc(ref,{teamA:[],teamB:[]});
+if(a==='split'){const x=[...m.joined];if(x.length<2)return alert('لازم لاعبين على الأقل');for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}
+const half=Math.ceil(x.length/2);return updateDoc(ref,{teamA:x.slice(0,half),teamB:x.slice(half)})}
 if(a==='pardon')return updateDoc(doc(db,'players',b.dataset.id),{ban:0,strikes:0});
 if(a==='end'&&m.joined.length&&confirm('إنهاء المباراة وتطبيق الاستبعاد؟')){
 const all=await getDocs(collection(db,'players')),w=writeBatch(db);
