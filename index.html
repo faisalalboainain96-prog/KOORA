@@ -56,7 +56,7 @@ h+=me.ban>0?'<p>أنت مستبعد لعدد مباريات: '+me.ban+'</p>':'<b
 h+='<ol>'+m.joined.map(id=>'<li>'+esc(m.names[id])+(admin?' <label><input type="checkbox" data-abs="'+id+'"'+(absent.has(id)?' checked':'')+'> ما حضر</label>':'')+'</li>').join('')+'</ol>';
 if(admin){h+='<h3>لوحة المسؤول</h3>'+[['date','اليوم والتاريخ'],['time','الوقت'],['note','ملاحظة'],['max','عدد اللاعبين']].map(([k,l])=>'<label>'+l+'<input id="f_'+k+'" value="'+esc(m[k])+'"></label>').join('')
 +'<button class="p" data-a="save">حفظ الإعدادات</button><button class="p" data-a="end">إنهاء المباراة</button><ul>'
-+players.map(p=>'<li>'+esc(p.name)+' | '+esc(p.phone)+' | استبعاد: '+p.ban+(p.strikes?' <button data-a="pardon" data-id="'+p.id+'">إعفاء</button>':'')+'</li>').join('')+'</ul>'}
++players.map(p=>'<li>'+esc(p.name)+' | استبعاد: '+p.ban+(p.strikes?' <button data-a="pardon" data-id="'+p.id+'">إعفاء</button>':'')+' <button data-a="del" data-id="'+p.id+'">حذف</button></li>').join('')+'</ul>'}
 else h+='<p><small>المعرف: '+uid+'</small></p>';
 app.innerHTML=h;
 }
@@ -73,6 +73,10 @@ tx.update(ref,{joined,names})});
 if(a==='save'){const v=k=>$('f_'+k).value.trim();
 const data={...m,date:v('date'),time:v('time'),note:v('note'),max:Math.max(m.joined.length,parseInt(v('max'),10)||12)};
 await setDoc(ref,data);return alert('تم الحفظ')}
+if(a==='del'){const id=b.dataset.id;if(!confirm('حذف اللاعب نهائياً؟'))return;
+const w=writeBatch(db);w.delete(doc(db,'players',id));
+if(m.joined.includes(id)){const names={...m.names};delete names[id];w.update(ref,{joined:m.joined.filter(i=>i!==id),names})}
+absent.delete(id);return w.commit()}
 if(a==='pardon')return updateDoc(doc(db,'players',b.dataset.id),{ban:0,strikes:0});
 if(a==='end'&&m.joined.length&&confirm('إنهاء المباراة وتطبيق الاستبعاد؟')){
 const all=await getDocs(collection(db,'players')),w=writeBatch(db);
