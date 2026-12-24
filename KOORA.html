@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="الكورة">
+<title>تسجيل الكورة</title>
+<style>
+:root{color-scheme:light dark}body{font-family:system-ui;max-width:460px;margin:auto;padding:16px}
+input,button{font:inherit;padding:11px;margin:4px 0;border-radius:10px;border:1px solid #888}
+input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.p{width:100%;background:#15803d;color:#fff;border:0;font-weight:700}.p:disabled{opacity:.5}
+.a{background:#15803d;color:#fff;padding:12px;border-radius:10px}li{margin:8px 0}
+</style>
+</head>
+<body>
+<h2>⚽ تسجيل الكورة</h2>
+<div id="app">جاري التحميل…</div>
+<script type="module">
+// الصق إعدادات Firebase هنا
+const config={apiKey:"AIzaSyCb07K4ADH7HVzWHOuR0MYnxwZEBcTQfkQ",authDomain:"koora-ca6bc.firebaseapp.com",projectId:"koora-ca6bc",appId:"1:470234666304:web:f51e967bc4e265a498d6a5"};
+
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,doc,collection,onSnapshot,setDoc,updateDoc,getDocs,writeBatch,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app=document.getElementById('app');
+if(!config.apiKey){app.textContent='لم تتم إضافة إعدادات Firebase بعد';throw 0}
+const fb=initializeApp(config),auth=getAuth(fb),db=getFirestore(fb);
+const ref=doc(db,'matches','current');
+const empty={date:'',time:'',note:'',max:12,joined:[],names:{}};
+let uid,me,m=empty,admin=false,players=[],absent=new Set(),watching=false;
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $=id=>document.getElementById(id);
+const fail=()=>alert('ما تمت العملية، تأكد من الاتصال وحاول مرة ثانية');
+
+onAuthStateChanged(auth,u=>{
+if(!u)return signInAnonymously(auth).catch(fail);
+uid=u.uid;
+onSnapshot(doc(db,'players',uid),s=>{me=s.exists()?s.data():null;draw()},fail);
+onSnapshot(ref,s=>{m={...empty,...s.data()};draw()},fail);
+onSnapshot(doc(db,'admins',uid),s=>{admin=s.exists();
+if(admin&&!watching){watching=true;onSnapshot(collection(db,'players'),q=>{players=q.docs.map(d=>({id:d.id,...d.data()}));draw()})}
+draw()},fail);
+});
+
+function draw(){
+if(me===undefined)return;
+if(!me){if(!$('n'))app.innerHTML='<input id="n" placeholder="الاسم"><input id="ph" type="tel" placeholder="رقم الجوال"><button class="p" data-a="reg">تسجيل</button>';return}
+if(app.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&document.activeElement.type!=='checkbox')return;
+const inn=m.joined.includes(uid),full=m.joined.length>=m.max;
+let h='<p>📅 '+esc(m.date||'لم يحدد بعد')+' '+esc(m.time)+'</p>'+(m.note?'<p>📝 '+esc(m.note)+'</p>':'');
+h+=full?'<p class="a">🔔 اكتمل العدد</p>':'<p>المتبقي '+(m.max-m.joined.length)+' من '+m.max+'</p>';
+h+=me.ban>0?'<p>أنت مستبعد لعدد مباريات: '+me.ban+'</p>':'<button class="p" data-a="join"'+(full&&!inn?' disabled':'')+'>'+(inn?'إلغاء تسجيلي':full?'التسجيل مغلق':'سجّلني')+'</button>';
+h+='<ol>'+m.joined.map(id=>'<li>'+esc(m.names[id])+(admin?' <label><input type="checkbox" data-abs="'+id+'"'+(absent.has(id)?' checked':'')+'> ما حضر</label>':'')+'</li>').join('')+'</ol>';
+if(admin){h+='<h3>لوحة المسؤول</h3>'+[['date','اليوم والتاريخ'],['time','الوقت'],['note','ملاحظة'],['max','عدد اللاعبين']].map(([k,l])=>'<label>'+l+'<input id="f_'+k+'" value="'+esc(m[k])+'"></label>').join('')
++'<button class="p" data-a="save">حفظ الإعدادات</button><button class="p" data-a="end">إنهاء المباراة</button><ul>'
++players.map(p=>'<li>'+esc(p.name)+' | '+esc(p.phone)+' | استبعاد: '+p.ban+(p.strikes?' <button data-a="pardon" data-id="'+p.id+'">إعفاء</button>':'')+'</li>').join('')+'</ul>'}
+else h+='<p><small>المعرف: '+uid+'</small></p>';
+app.innerHTML=h;
+}
+
+async function act(a,b){
+if(a==='reg'){const name=$('n').value.trim(),phone=$('ph').value.trim();
+if(!name||!/^\+?\d{9,15}$/.test(phone))return alert('اكتب الاسم ورقم جوال صحيح (أرقام إنجليزية)');
+document.activeElement.blur();return setDoc(doc(db,'players',uid),{name,phone,strikes:0,ban:0})}
+if(a==='join')return runTransaction(db,async tx=>{
+const x={...empty,...(await tx.get(ref)).data()},names={...x.names};let joined=x.joined;
+if(joined.includes(uid)){joined=joined.filter(i=>i!==uid);delete names[uid]}
+else{if(joined.length>=x.max)return;joined=[...joined,uid];names[uid]=me.name}
+tx.update(ref,{joined,names})});
+if(a==='save'){const v=k=>$('f_'+k).value.trim();
+const data={...m,date:v('date'),time:v('time'),note:v('note'),max:Math.max(m.joined.length,parseInt(v('max'),10)||12)};
+await setDoc(ref,data);return alert('تم الحفظ')}
+if(a==='pardon')return updateDoc(doc(db,'players',b.dataset.id),{ban:0,strikes:0});
+if(a==='end'&&m.joined.length&&confirm('إنهاء المباراة وتطبيق الاستبعاد؟')){
+const all=await getDocs(collection(db,'players')),w=writeBatch(db);
+all.forEach(d=>{const p=d.data();
+if(absent.has(d.id)&&m.joined.includes(d.id))w.update(d.ref,{strikes:p.strikes+1,ban:p.strikes+1});
+else if(p.ban>0)w.update(d.ref,{ban:p.ban-1})});
+w.set(ref,{...empty,max:m.max});await w.commit();absent.clear()}
+}
+app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b).catch(fail)});
+app.addEventListener('change',e=>{const id=e.target.dataset.abs;if(id)e.target.checked?absent.add(id):absent.delete(id)});
+</script>
+</body>
+</html>
