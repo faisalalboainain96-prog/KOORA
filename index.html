@@ -62,8 +62,8 @@ app.innerHTML=h;
 }
 
 async function act(a,b){
-if(a==='reg'){const name=$('n').value.trim(),phone=$('ph').value.trim();
-if(!name||!/^\+?\d{9,15}$/.test(phone))return alert('اكتب الاسم ورقم جوال صحيح (أرقام إنجليزية)');
+if(a==='reg'){const name=$('n').value.trim(),phone=$('ph').value.replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776).replace(/[^0-9+]/g,'');
+if(!name||!phone)return alert('اكتب الاسم والرقم');
 document.activeElement.blur();return setDoc(doc(db,'players',uid),{name,phone,strikes:0,ban:0})}
 if(a==='join')return runTransaction(db,async tx=>{
 const x={...empty,...(await tx.get(ref)).data()},names={...x.names};let joined=x.joined;
